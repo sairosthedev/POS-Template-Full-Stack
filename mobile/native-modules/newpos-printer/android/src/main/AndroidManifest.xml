@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Named by the NEWPOS SDK (SDKManager.PRINTER_PERMISSION). Devices that don't define it ignore it. -->
+  <uses-permission android:name="smartpos.deviceservice.permission.Printer" />
+
+  <application>
+    <!-- NEWPOS platform SDK, preinstalled on the terminal as /system/jar/PlatformSdk.jar.
+         Optional, so the app still installs on phones and other POS brands. -->
+    <uses-library android:name="com.pos.device" android:required="false" />
+  </application>
+</manifest>

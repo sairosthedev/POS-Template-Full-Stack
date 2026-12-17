@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, FlatList, Pressable } from 'react-native';
+import { View, Text, Pressable, ScrollView, StatusBar } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { clearCart, removeFromCart, setPaymentMethod, setQuantity } from '../../state/cartSlice';
 import { enqueueSync } from '../../services/db';
 import { syncNow } from '../../state/syncSlice';
-import { Screen } from '../../ui/Screen';
 import { Card } from '../../ui/Card';
 import { PrimaryButton } from '../../ui/PrimaryButton';
 import { theme } from '../../ui/theme';
@@ -17,6 +17,7 @@ import { buildReceiptHtml, buildReceiptTextLines } from '../../services/receipt'
 
 export default function CartScreen({ navigation }) {
   const dispatch = useDispatch();
+  const insets = useSafeAreaInsets();
   const items = useSelector((s) => s.cart.items);
   const total = useSelector((s) => s.cart.total);
   const paymentMethod = useSelector((s) => s.cart.paymentMethod);
@@ -42,29 +43,167 @@ export default function CartScreen({ navigation }) {
     }
   }, [paymentMethod, total, amountReceived]);
 
+  const completeSale = async () => {
+    setSubmitting(true);
+    const saleId =
+      global.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const createdAt = new Date().toISOString();
+    const paid = receivedNumber;
+    const changeDue = paymentMethod === 'cash' ? change : 0;
+    const payload = {
+      // Lets the backend deduplicate if this sale is posted again by the
+      // offline sync queue after a network failure.
+      clientSaleId: saleId,
+      items: items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        price: i.price,
+      })),
+      paymentMethod,
+      amountReceived: paid,
+      change: changeDue,
+    };
+
+    let serverSale = null;
+    try {
+      const res = await api.post('/api/sales', payload);
+      serverSale = res?.data?.data || res?.data;
+    } catch (err) {
+      const status = err?.response?.status;
+      const msg = err?.response?.data?.message || err?.message || 'Sale failed';
+      if (status >= 400 && status < 500) {
+        alert(msg);
+        setSubmitting(false);
+        return;
+      }
+      await enqueueSync('sale:create', payload);
+    } finally {
+      setSubmitting(false);
+    }
+
+    const receiptId = serverSale?.receiptNo || serverSale?._id || saleId;
+    // Store name/address/etc come from Back Office settings (cached for offline).
+    const store = await getStoreSettings();
+    const receiptData = {
+      store,
+      receiptNo: receiptId,
+      createdAt: serverSale?.createdAt || createdAt,
+      cashierName,
+      paymentMethod,
+      items,
+      total,
+      paid,
+      change: changeDue,
+    };
+    const html = buildReceiptHtml(receiptData);
+    const textLines = buildReceiptTextLines(receiptData);
+    dispatch(clearCart());
+    // Fire-and-forget sync (don't block UI)
+    dispatch(syncNow());
+    // Replace Cart with Receipt so it stays visible
+    navigation.replace('Receipt', {
+      sale: serverSale || {
+        _id: receiptId,
+        items,
+        total,
+        paymentMethod,
+        createdAt,
+        amountReceived: paid,
+        change: changeDue,
+        status: 'Completed',
+        receiptNo: receiptId,
+      },
+      html,
+      textLines,
+      store,
+      autoPrint: true,
+    });
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      <StatusBar barStyle="light-content" />
       <HeaderBar onBack={() => navigation.goBack()} rightIcon="cart-outline" />
-      <Screen>
-        <View style={{ flex: 1 }}>
 
-        <FlatList
-          data={items}
-          keyExtractor={(i) => String(i.productId)}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-          renderItem={({ item }) => (
-            <Card>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ ...theme.text.h1, color: theme.colors.text }}>{item.name}</Text>
-                  <Text style={{ ...theme.text.body, color: theme.colors.muted, marginTop: 4 }}>
-                    {item.quantity} × ${Number(item.price).toFixed(2)}
+      {/* Tender entry comes first so the keypad is reachable without scrolling on
+          small POS screens (e.g. 360x640dp); the items follow for review. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: theme.space.md }}>
+        <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 8 }}>
+          Payment method
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+          {[
+            { label: 'Cash', value: 'cash' },
+            { label: 'Card', value: 'card' },
+            { label: 'Online', value: 'online' },
+          ].map((p) => {
+            const active = paymentMethod === p.value;
+            return (
+              <Pressable
+                key={p.value}
+                onPress={() => dispatch(setPaymentMethod(p.value))}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  borderRadius: theme.radius.md,
+                  paddingVertical: 8,
+                  alignItems: 'center',
+                  backgroundColor: active ? 'rgba(141, 198, 63, 0.16)' : theme.colors.surface,
+                  borderWidth: 1,
+                  borderColor: active ? 'rgba(141, 198, 63, 0.55)' : theme.colors.border,
+                  opacity: pressed ? 0.9 : 1,
+                })}>
+                <Text style={{ color: active ? theme.colors.accent : theme.colors.text, fontFamily: theme.fonts.extrabold }}>
+                  {p.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={{ marginBottom: 10 }}>
+          <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 8 }}>
+            Amount received
+          </Text>
+          <View
+            style={{
+              backgroundColor: theme.colors.surface,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.md,
+              paddingVertical: 8,
+              paddingHorizontal: 14,
+            }}>
+            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 22 }}>
+              ${amountReceived || '0'}
+            </Text>
+          </View>
+        </View>
+        <Keypad value={amountReceived} onChange={setAmountReceived} keyHeight={48} />
+
+        <Text style={{ ...theme.text.body, color: theme.colors.muted, marginTop: 20, marginBottom: 8 }}>
+          Items ({items.length})
+        </Text>
+        {items.length === 0 ? (
+          <Card>
+            <Text style={{ ...theme.text.body, color: theme.colors.muted }}>
+              Cart is empty. Add items from Sell.
+            </Text>
+          </Card>
+        ) : (
+          items.map((item, index) => (
+            <View key={String(item.productId)} style={{ marginTop: index === 0 ? 0 : 8 }}>
+              <Card>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ ...theme.text.h1, color: theme.colors.text }}>{item.name}</Text>
+                    <Text style={{ ...theme.text.body, color: theme.colors.muted, marginTop: 4 }}>
+                      {item.quantity} × ${Number(item.price).toFixed(2)}
+                    </Text>
+                  </View>
+                  <Text style={{ ...theme.text.h1, color: theme.colors.text }}>
+                    ${Number(item.price * item.quantity).toFixed(2)}
                   </Text>
                 </View>
-                <Text style={{ ...theme.text.h1, color: theme.colors.text }}>
-                  ${Number(item.price * item.quantity).toFixed(2)}
-                </Text>
-              </View>
 
                 <View style={{ height: 12 }} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -125,89 +264,48 @@ export default function CartScreen({ navigation }) {
                     <Text style={{ color: theme.colors.danger, fontFamily: theme.fonts.extrabold }}>Remove</Text>
                   </Pressable>
                 </View>
-            </Card>
-          )}
-          ListEmptyComponent={
-            <Card>
-              <Text style={{ ...theme.text.body, color: theme.colors.muted }}>
-                Cart is empty. Add items from Sell.
-              </Text>
-            </Card>
-          }
-        />
-      </View>
+              </Card>
+            </View>
+          ))
+        )}
 
-        <View
+        <View style={{ height: 16 }} />
+        <PrimaryButton
+          title="Back to Sell"
+          onPress={() => navigation.navigate('Main', { screen: 'Sell' })}
+          disabled={items.length === 0}
+        />
+        <View style={{ height: 12 }} />
+        <Pressable onPress={() => dispatch(clearCart())}>
+          <Text style={{ color: theme.colors.danger, textAlign: 'center', fontSize: 13 }}>
+            Clear cart
+          </Text>
+        </Pressable>
+      </ScrollView>
+
+      {/* Pinned footer: the charge button is always on screen, lifted above the
+          Android navigation bar (the app draws edge-to-edge). */}
+      <View
         style={{
-          paddingTop: 12,
+          paddingHorizontal: theme.space.md,
+          paddingTop: 10,
+          paddingBottom: insets.bottom + 12,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
+          backgroundColor: theme.colors.bg,
         }}>
-        <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 8 }}>
-          Payment method
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          {[
-            { label: 'Cash', value: 'cash' },
-            { label: 'Card', value: 'card' },
-            { label: 'Online', value: 'online' },
-          ].map((p) => {
-            const active = paymentMethod === p.value;
-            return (
-              <Pressable
-                key={p.value}
-                onPress={() => dispatch(setPaymentMethod(p.value))}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  borderRadius: theme.radius.md,
-                  paddingVertical: 10,
-                  alignItems: 'center',
-                  backgroundColor: active ? 'rgba(141, 198, 63, 0.16)' : theme.colors.surface,
-                  borderWidth: 1,
-                  borderColor: active ? 'rgba(141, 198, 63, 0.55)' : theme.colors.border,
-                  opacity: pressed ? 0.9 : 1,
-                })}>
-                <Text style={{ color: active ? theme.colors.accent : theme.colors.text, fontFamily: theme.fonts.extrabold }}>
-                  {p.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={{ marginBottom: 10 }}>
-          <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 8 }}>
-            Amount received
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }}>
+          <Text style={{ ...theme.text.body, color: theme.colors.muted }}>
+            Total{'  '}
+            <Text style={{ ...theme.text.h1, color: theme.colors.accent }}>${Number(total).toFixed(2)}</Text>
           </Text>
-          <View
-            style={{
-              backgroundColor: theme.colors.surface,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              borderRadius: theme.radius.md,
-              paddingVertical: 12,
-              paddingHorizontal: 14,
-            }}>
-            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 22 }}>
-              ${amountReceived || '0'}
+          <Text style={{ ...theme.text.body, color: theme.colors.muted }}>
+            Change{'  '}
+            <Text style={{ ...theme.text.h1, color: theme.colors.text }}>
+              ${paymentMethod === 'cash' ? Number(change).toFixed(2) : '0.00'}
             </Text>
-          </View>
-        </View>
-        <Keypad value={amountReceived} onChange={setAmountReceived} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
-          <Text style={{ ...theme.text.h1, color: theme.colors.text }}>Total</Text>
-          <Text style={{ ...theme.text.h1, color: theme.colors.accent }}>
-            ${Number(total).toFixed(2)}
           </Text>
         </View>
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }}>
-          <Text style={{ ...theme.text.h1, color: theme.colors.text }}>Change</Text>
-          <Text style={{ ...theme.text.h1, color: theme.colors.text }}>
-            ${paymentMethod === 'cash' ? Number(change).toFixed(2) : '0.00'}
-          </Text>
-        </View>
-
         <PrimaryButton
           title={submitting ? 'Processing…' : 'Complete sale'}
           tone="accent"
@@ -218,96 +316,9 @@ export default function CartScreen({ navigation }) {
             receivedNumber <= 0 ||
             (paymentMethod === 'cash' && receivedNumber < Number(total || 0))
           }
-          onPress={async () => {
-            setSubmitting(true);
-            const saleId =
-              global.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-            const createdAt = new Date().toISOString();
-            const paid = receivedNumber;
-            const changeDue = paymentMethod === 'cash' ? change : 0;
-            const payload = {
-              // Lets the backend deduplicate if this sale is posted again by the
-              // offline sync queue after a network failure.
-              clientSaleId: saleId,
-              items: items.map((i) => ({
-                productId: i.productId,
-                quantity: i.quantity,
-                price: i.price,
-              })),
-              paymentMethod,
-              amountReceived: paid,
-              change: changeDue,
-            };
-
-            let serverSale = null;
-            try {
-              const res = await api.post('/api/sales', payload);
-              serverSale = res?.data?.data || res?.data;
-            } catch (err) {
-              const status = err?.response?.status;
-              const msg = err?.response?.data?.message || err?.message || 'Sale failed';
-              if (status >= 400 && status < 500) {
-                alert(msg);
-                setSubmitting(false);
-                return;
-              }
-              await enqueueSync('sale:create', payload);
-            } finally {
-              setSubmitting(false);
-            }
-
-            const receiptId = serverSale?.receiptNo || serverSale?._id || saleId;
-            // Store name/address/etc come from Back Office settings (cached for offline).
-            const store = await getStoreSettings();
-            const receiptData = {
-              store,
-              receiptNo: receiptId,
-              createdAt: serverSale?.createdAt || createdAt,
-              cashierName,
-              paymentMethod,
-              items,
-              total,
-              paid,
-              change: changeDue,
-            };
-            const html = buildReceiptHtml(receiptData);
-            const textLines = buildReceiptTextLines(receiptData);
-            dispatch(clearCart());
-            // Fire-and-forget sync (don't block UI)
-            dispatch(syncNow());
-            // Replace Cart with Receipt so it stays visible
-            navigation.replace('Receipt', {
-              sale: serverSale || {
-                _id: receiptId,
-                items,
-                total,
-                paymentMethod,
-                createdAt,
-                amountReceived: paid,
-                change: changeDue,
-                status: 'Completed',
-                receiptNo: receiptId,
-              },
-              html,
-              textLines,
-              store,
-            });
-          }}
+          onPress={completeSale}
         />
-        <View style={{ height: 8 }} />
-        <PrimaryButton
-          title="Back to Sell"
-          onPress={() => navigation.navigate('Main', { screen: 'Sell' })}
-          disabled={items.length === 0}
-        />
-          <View style={{ height: 8 }} />
-          <Pressable onPress={() => dispatch(clearCart())}>
-            <Text style={{ color: theme.colors.danger, textAlign: 'center', fontSize: 13 }}>
-              Clear cart
-            </Text>
-          </Pressable>
-        </View>
-      </Screen>
+      </View>
     </View>
   );
 }

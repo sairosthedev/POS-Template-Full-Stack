@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { theme } from './theme';
 
-function Key({ label, icon, onPress, tone = 'default' }) {
+function Key({ label, icon, onPress, tone = 'default', height = 64 }) {
   return (
     <Pressable
       onPress={() => {
@@ -13,7 +13,7 @@ function Key({ label, icon, onPress, tone = 'default' }) {
       }}
       style={({ pressed }) => ({
         flex: 1,
-        height: 64,
+        height,
         borderRadius: theme.radius.lg,
         alignItems: 'center',
         justifyContent: 'center',
@@ -38,7 +38,7 @@ function Key({ label, icon, onPress, tone = 'default' }) {
   );
 }
 
-export function Keypad({ value, onChange }) {
+export function Keypad({ value, onChange, keyHeight = 64 }) {
   const v = String(value ?? '');
 
   const push = (ch) => onChange(v + ch);
@@ -56,14 +56,14 @@ export function Keypad({ value, onChange }) {
       {rows.map((row) => (
         <View key={row[0]} style={{ flexDirection: 'row', gap: 10 }}>
           {row.map((d) => (
-            <Key key={d} label={d} onPress={() => push(d)} />
+            <Key key={d} label={d} height={keyHeight} onPress={() => push(d)} />
           ))}
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Key icon="close-outline" tone="ghost" onPress={clear} />
-        <Key label="0" onPress={() => push('0')} />
-        <Key icon="backspace-outline" tone="ghost" onPress={back} />
+        <Key icon="close-outline" tone="ghost" height={keyHeight} onPress={clear} />
+        <Key label="0" height={keyHeight} onPress={() => push('0')} />
+        <Key icon="backspace-outline" tone="ghost" height={keyHeight} onPress={back} />
       </View>
     </View>
   );

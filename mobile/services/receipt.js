@@ -86,8 +86,9 @@ export function buildReceiptHtml({ store = {}, receiptNo, createdAt, cashierName
 </html>`;
 }
 
-// 32-column plain text for thermal printers (Sunmi).
+// 32-column plain text for 58mm thermal printers (NEWPOS built-in, Sunmi).
 const WIDTH = 32;
+export const RECEIPT_COLUMNS = WIDTH;
 
 function centerLine(s) {
   const t = String(s ?? '').slice(0, WIDTH);

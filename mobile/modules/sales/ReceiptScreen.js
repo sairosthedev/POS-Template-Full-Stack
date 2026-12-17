@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, ScrollView } from 'react-native';
+import { View, Text, ScrollView, Alert } from 'react-native';
 import { theme } from '../../ui/theme';
 import { HeaderBar } from '../../ui/HeaderBar';
 import { Screen } from '../../ui/Screen';
 import { Card } from '../../ui/Card';
 import { PrimaryButton } from '../../ui/PrimaryButton';
-import { printReceipt } from '../../services/printer';
+import { hasBuiltInPrinter, printReceipt } from '../../services/printer';
 import { currencySymbol } from '../../services/settings';
 
 const PAPER_TEXT = '#1B1B1B';
@@ -52,6 +52,28 @@ export default function ReceiptScreen({ navigation, route }) {
   const html = route?.params?.html;
   const textLines = route?.params?.textLines;
   const store = route?.params?.store || {};
+  const autoPrint = Boolean(route?.params?.autoPrint);
+  const [printing, setPrinting] = React.useState(false);
+  const autoPrinted = React.useRef(false);
+
+  const onPrint = React.useCallback(async () => {
+    setPrinting(true);
+    try {
+      await printReceipt({ html, textLines });
+    } catch (err) {
+      Alert.alert('Could not print', err?.message || 'The printer reported an error.');
+    } finally {
+      setPrinting(false);
+    }
+  }, [html, textLines]);
+
+  // Right after a sale, print once on its own when the device has a built-in
+  // printer. Phones keep the manual button (their fallback is a share sheet).
+  React.useEffect(() => {
+    if (!sale || !autoPrint || autoPrinted.current || !hasBuiltInPrinter()) return;
+    autoPrinted.current = true;
+    onPrint();
+  }, [sale, autoPrint, onPrint]);
 
   if (!sale) {
     return (
@@ -144,7 +166,12 @@ export default function ReceiptScreen({ navigation, route }) {
           </View>
 
           <View style={{ height: 18 }} />
-          <PrimaryButton title="Print receipt" tone="accent" onPress={() => printReceipt({ html, textLines })} />
+          <PrimaryButton
+            title={printing ? 'Printing…' : 'Print receipt'}
+            tone="accent"
+            loading={printing}
+            onPress={onPrint}
+          />
           <View style={{ height: 10 }} />
           <PrimaryButton title="Save / Send PDF" onPress={() => printReceipt({ html })} />
           <View style={{ height: 10 }} />

@@ -71,7 +71,7 @@ The mobile app works offline: sales are queued in on-device SQLite and pushed to
 
 ## Known limitations
 
-- **Sunmi receipt printing is a stub.** [`mobile/services/printer.js`](mobile/services/printer.js) calls a native Sunmi module if one is present, but no native module ships in this repo — in Expo Go it falls back to sharing a PDF receipt. Real printing on Sunmi hardware requires an Expo dev build with a native printer module (see [`mobile/SUNMI_PRINTER.md`](mobile/SUNMI_PRINTER.md)).
+- **Receipt printing is built in for NEWPOS terminals only.** On NEWPOS devices (e.g. NEW9220), a dev or release build prints on the built-in printer through [`mobile/native-modules/newpos-printer`](mobile/native-modules/newpos-printer), using the NEWPOS SDK preinstalled on the terminal, and prints automatically after each sale. Sunmi printing is still a stub: [`mobile/services/printer.js`](mobile/services/printer.js) calls a Sunmi native module if one is present, but none ships in this repo (see [`mobile/SUNMI_PRINTER.md`](mobile/SUNMI_PRINTER.md)). Everywhere else, including Expo Go, receipts are shared as a PDF.
 - **Stock is global, not per-branch.** Products carry a single stock count; branch-level inventory and branch-filtered reports are not implemented yet.
 - **No password-reset flow.** An admin resets passwords from the People page (or via `npm run seed:admin` for the admin account itself).
 - **No automated tests yet.**
