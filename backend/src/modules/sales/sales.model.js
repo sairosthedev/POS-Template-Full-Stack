@@ -22,4 +22,8 @@ const SaleSchema = new mongoose.Schema({
   status: { type: String, enum: ['Completed', 'Voided'], default: 'Completed' },
 }, { timestamps: true });
 
+// Reports ask for sales between two dates, for the whole shop or one cashier.
+SaleSchema.index({ createdAt: -1 });
+SaleSchema.index({ cashierId: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Sale', SaleSchema);

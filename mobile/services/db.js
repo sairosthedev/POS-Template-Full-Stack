@@ -178,6 +178,31 @@ export async function getSyncCounts() {
   return { pending: Number(q?.n ?? 0), rejected: Number(f?.n ?? 0) };
 }
 
+// Sales made on this terminal that the server doesn't have yet (queued) or
+// refused, as { soldAt, total }, so reports can say what they leave out.
+export async function getUnsentSales() {
+  const db = await getDb();
+  const read = async (table) => {
+    const rows = await db.getAllAsync(
+      `SELECT payload, createdAt FROM ${table} WHERE type = 'sale:create'`,
+    );
+    return rows.map((r) => {
+      let p = {};
+      try {
+        p = JSON.parse(r.payload || '{}');
+      } catch {
+        // unreadable payload: still count it, with no amount
+      }
+      const total = (Array.isArray(p.items) ? p.items : []).reduce(
+        (a, i) => a + Number(i.price || 0) * Number(i.quantity || 0),
+        0,
+      );
+      return { soldAt: p.soldAt || r.createdAt, total };
+    });
+  };
+  return { pending: await read('sync_queue'), refused: await read('sync_failed') };
+}
+
 export async function deleteSyncQueueItem(id) {
   const db = await getDb();
   await db.runAsync(`DELETE FROM sync_queue WHERE _id = ?`, [String(id)]);

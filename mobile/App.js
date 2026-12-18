@@ -79,15 +79,15 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Ionicons name="cube-outline" size={size} color={color} />,
         }}
       />
-      {!isCashier ? (
-        <Tabs.Screen
-          name="Reports"
-          component={ReportsScreen}
-          options={{
-            tabBarIcon: ({ color, size }) => <Ionicons name="bar-chart-outline" size={size} color={color} />,
-          }}
-        />
-      ) : null}
+      {/* Cashiers see only their own sales here, for cashing up at the end of a shift. */}
+      <Tabs.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{
+          tabBarLabel: isCashier ? 'My sales' : 'Reports',
+          tabBarIcon: ({ color, size }) => <Ionicons name="bar-chart-outline" size={size} color={color} />,
+        }}
+      />
       {isAdmin || isManager ? (
         <Tabs.Screen
           name="Settings"

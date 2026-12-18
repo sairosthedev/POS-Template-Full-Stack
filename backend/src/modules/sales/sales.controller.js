@@ -141,9 +141,27 @@ exports.createSale = async (req, res) => {
   }
 };
 
+// Optional ?from=&to= (ISO date-times) on the sales lists: sales made at or
+// after `from` and before `to`. Clients send their own local midnights, so a
+// "day" is the shop's day, not the server's (Vercel runs on UTC).
+// Returns null when neither is given, or { error } for an unreadable date.
+function saleDateRange(query = {}) {
+  const range = {};
+  for (const [key, op] of [['from', '$gte'], ['to', '$lt']]) {
+    const raw = query[key];
+    if (raw == null || raw === '') continue;
+    const d = new Date(String(raw));
+    if (Number.isNaN(d.getTime())) return { error: `Invalid "${key}" date` };
+    range[op] = d;
+  }
+  return Object.keys(range).length ? { createdAt: range } : null;
+}
+
 exports.getAllSales = async (req, res) => {
   try {
-    const sales = await Sale.find({})
+    const range = saleDateRange(req.query);
+    if (range?.error) return errorResponse(res, range.error, 400);
+    const sales = await Sale.find(range || {})
       .populate('cashierId', 'name email')
       .sort({ createdAt: -1 });
     return successResponse(res, sales);
@@ -154,9 +172,15 @@ exports.getAllSales = async (req, res) => {
 
 exports.getMySales = async (req, res) => {
   try {
-    const sales = await Sale.find({ cashierId: req.user.id })
-      .sort({ createdAt: -1 })
-      .limit(50);
+    const range = saleDateRange(req.query);
+    if (range?.error) return errorResponse(res, range.error, 400);
+    let query = Sale.find({ cashierId: req.user.id, ...(range || {}) })
+      .populate('cashierId', 'name email')
+      .sort({ createdAt: -1 });
+    // Without dates this is the cashier's recent sales; with dates it is a
+    // shift/day report, which must hold every sale in the period.
+    if (!range) query = query.limit(50);
+    const sales = await query;
     return successResponse(res, sales);
   } catch (error) {
     return errorResponse(res, error.message);

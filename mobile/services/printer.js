@@ -31,8 +31,12 @@ export function hasBuiltInPrinter() {
   return Platform.OS === 'android' && Boolean(sunmi && typeof sunmi.printText === 'function');
 }
 
+// The NEWPOS module draws each print job as one picture and gives up after 30 s,
+// so long slips (day-end reports) go out in pieces, fed only after the last one.
+const NEWPOS_LINES_PER_JOB = 60;
+
 /**
- * Prints a receipt on the best printer available:
+ * Prints a receipt or report on the best printer available:
  * - NEWPOS terminal: the built-in printer, from `textLines`.
  * - Sunmi build with a native module: from `textLines`.
  * - Anything else (or no `textLines`): `html` → PDF → Share sheet.
@@ -44,7 +48,13 @@ export async function printReceipt({ html, textLines } = {}) {
   const lines = Array.isArray(textLines) ? textLines : [];
 
   if (lines.length && hasNewposPrinter()) {
-    await NewposPrinter.printLines(lines, { columns: RECEIPT_COLUMNS });
+    for (let i = 0; i < lines.length; i += NEWPOS_LINES_PER_JOB) {
+      const last = i + NEWPOS_LINES_PER_JOB >= lines.length;
+      await NewposPrinter.printLines(
+        lines.slice(i, i + NEWPOS_LINES_PER_JOB),
+        last ? { columns: RECEIPT_COLUMNS } : { columns: RECEIPT_COLUMNS, feedSteps: 0 },
+      );
+    }
     return { mode: 'newpos' };
   }
 
