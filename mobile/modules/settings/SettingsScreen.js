@@ -22,7 +22,7 @@ export default function SettingsScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <HeaderBar rightIcon="settings-outline" />
-      <Screen>
+      <Screen scroll>
         <Text style={{ ...theme.text.title, color: theme.colors.text, marginBottom: 12 }}>
           Settings
         </Text>

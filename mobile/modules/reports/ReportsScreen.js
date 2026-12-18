@@ -51,39 +51,45 @@ export default function ReportsScreen() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <HeaderBar rightIcon="refresh" onRightPress={load} />
       <Screen>
-        <Text style={{ ...theme.text.title, color: theme.colors.text, marginBottom: 10 }}>
-          Reports
-        </Text>
-
-        {error ? <Text style={{ color: theme.colors.danger, marginBottom: 10 }}>{String(error)}</Text> : null}
-
-        <Card style={{ marginBottom: 10 }}>
-          <Text style={{ color: theme.colors.muted, marginBottom: 6 }}>Sales summary</Text>
-          <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 20 }}>
-            {money(summary.total)}
-          </Text>
-          <Text style={{ color: theme.colors.muted, marginTop: 6 }}>{summary.count} sale(s)</Text>
-
-          <View style={{ height: 10 }} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: theme.colors.muted }}>Cash</Text>
-            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.cash)}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-            <Text style={{ color: theme.colors.muted }}>Card</Text>
-            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.card)}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-            <Text style={{ color: theme.colors.muted }}>Online</Text>
-            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.online)}</Text>
-          </View>
-        </Card>
-
-        <Text style={{ color: theme.colors.muted, marginBottom: 8 }}>Recent sales</Text>
+        {/* One list for the whole page, so the summary scrolls away with the sales
+            instead of pinning a small list window on short screens. */}
         <FlatList
           data={sales}
           keyExtractor={(s, idx) => String(s._id || idx)}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          ListHeaderComponent={
+            <View>
+              <Text style={{ ...theme.text.title, color: theme.colors.text, marginBottom: 10 }}>
+                Reports
+              </Text>
+
+              {error ? <Text style={{ color: theme.colors.danger, marginBottom: 10 }}>{String(error)}</Text> : null}
+
+              <Card style={{ marginBottom: 10 }}>
+                <Text style={{ color: theme.colors.muted, marginBottom: 6 }}>Sales summary</Text>
+                <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 20 }}>
+                  {money(summary.total)}
+                </Text>
+                <Text style={{ color: theme.colors.muted, marginTop: 6 }}>{summary.count} sale(s)</Text>
+
+                <View style={{ height: 10 }} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: theme.colors.muted }}>Cash</Text>
+                  <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.cash)}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                  <Text style={{ color: theme.colors.muted }}>Card</Text>
+                  <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.card)}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                  <Text style={{ color: theme.colors.muted }}>Online</Text>
+                  <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{money(summary.byPay.online)}</Text>
+                </View>
+              </Card>
+
+              <Text style={{ color: theme.colors.muted, marginBottom: 8 }}>Recent sales</Text>
+            </View>
+          }
           renderItem={({ item }) => (
             <Card>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -106,14 +112,16 @@ export default function ReportsScreen() {
               </Text>
             </Card>
           }
+          ListFooterComponent={
+            <Pressable
+              onPress={load}
+              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, paddingVertical: 14 })}>
+              <Text style={{ color: theme.colors.muted, textAlign: 'center' }}>
+                {status === 'loading' ? 'Refreshing…' : 'Refresh'}
+              </Text>
+            </Pressable>
+          }
         />
-
-        <View style={{ height: 10 }} />
-        <Pressable onPress={load} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-          <Text style={{ color: theme.colors.muted, textAlign: 'center' }}>
-            {status === 'loading' ? 'Refreshing…' : 'Refresh'}
-          </Text>
-        </Pressable>
       </Screen>
     </View>
   );

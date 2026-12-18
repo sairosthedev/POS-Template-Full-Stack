@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View, Pressable, Image, ScrollView } from 'react-native';
+import { Text, View, Pressable, Image, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -56,6 +57,7 @@ function CircleIconButton({ icon, onPress, style }) {
 }
 
 export default function AuthScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const dispatch = useDispatch();
   const status = useSelector((s) => s.auth.status);
   const error = useSelector((s) => s.auth.error);
@@ -111,10 +113,12 @@ export default function AuthScreen({ navigation }) {
         )}
       </View>
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
           padding: theme.space.lg,
+          paddingBottom: theme.space.lg + insets.bottom,
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -370,6 +374,7 @@ export default function AuthScreen({ navigation }) {
           </Text>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

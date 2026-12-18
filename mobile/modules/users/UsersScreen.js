@@ -43,7 +43,7 @@ export default function UsersScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <HeaderBar onBack={() => navigation.goBack()} rightIcon="person-add-outline" />
-      <Screen>
+      <Screen scroll bottomInset>
         <Text style={{ ...theme.text.title, color: theme.colors.text, marginBottom: 10 }}>Users</Text>
 
         <Card style={{ marginBottom: 10 }}>

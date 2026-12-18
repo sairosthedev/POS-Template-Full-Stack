@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StatusBar } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { clearCart, removeFromCart, setPaymentMethod, setQuantity } from '../../state/cartSlice';
@@ -172,13 +173,24 @@ export default function CartScreen({ navigation }) {
               borderRadius: theme.radius.md,
               paddingVertical: 8,
               paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
             }}>
-            <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 22 }}>
+            <Text style={{ flex: 1, color: theme.colors.text, fontFamily: theme.fonts.extrabold, fontSize: 22 }}>
               ${amountReceived || '0'}
             </Text>
+            {amountReceived ? (
+              <Pressable
+                onPress={() => setAmountReceived('')}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Clear amount">
+                <Ionicons name="close-circle" size={22} color={theme.colors.muted} />
+              </Pressable>
+            ) : null}
           </View>
         </View>
-        <Keypad value={amountReceived} onChange={setAmountReceived} keyHeight={48} />
+        <Keypad value={amountReceived} onChange={setAmountReceived} keyHeight={48} decimal />
 
         <Text style={{ ...theme.text.body, color: theme.colors.muted, marginTop: 20, marginBottom: 8 }}>
           Items ({items.length})

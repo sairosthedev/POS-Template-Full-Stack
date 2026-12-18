@@ -79,7 +79,7 @@ export default function ReceiptScreen({ navigation, route }) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
         <HeaderBar onBack={() => navigation.goBack()} rightIcon="receipt-outline" />
-        <Screen>
+        <Screen bottomInset>
           <Card>
             <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>No receipt</Text>
           </Card>
@@ -98,7 +98,7 @@ export default function ReceiptScreen({ navigation, route }) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <HeaderBar onBack={() => navigation.navigate('Main', { screen: 'Sell' })} rightIcon="receipt-outline" />
-      <Screen>
+      <Screen bottomInset>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
           {/* Paper receipt preview */}
           <View

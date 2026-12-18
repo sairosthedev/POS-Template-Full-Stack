@@ -4,13 +4,21 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { theme } from './theme';
 
-function Key({ label, icon, onPress, tone = 'default', height = 64 }) {
+function Key({ label, icon, onPress, onLongPress, tone = 'default', height = 64 }) {
   return (
     <Pressable
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPress();
       }}
+      onLongPress={
+        onLongPress
+          ? () => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+              onLongPress();
+            }
+          : undefined
+      }
       style={({ pressed }) => ({
         flex: 1,
         height,
@@ -38,10 +46,29 @@ function Key({ label, icon, onPress, tone = 'default', height = 64 }) {
   );
 }
 
-export function Keypad({ value, onChange, keyHeight = 64 }) {
+/**
+ * Numeric keypad. With `decimal`, the bottom-left key types a decimal point
+ * (money entry, up to 2 decimal places) instead of clearing; long-press the
+ * backspace key to clear in either mode.
+ */
+export function Keypad({ value, onChange, keyHeight = 64, decimal = false }) {
   const v = String(value ?? '');
 
-  const push = (ch) => onChange(v + ch);
+  const push = (ch) => {
+    if (decimal) {
+      const dot = v.indexOf('.');
+      if (ch === '.') {
+        if (dot === -1) onChange(v === '' ? '0.' : `${v}.`);
+        return;
+      }
+      if (dot !== -1 && v.length - dot > 2) return; // already has cents
+      if (v === '0') {
+        onChange(ch); // no leading zeros like "05"
+        return;
+      }
+    }
+    onChange(v + ch);
+  };
   const back = () => onChange(v.slice(0, -1));
   const clear = () => onChange('');
 
@@ -61,9 +88,19 @@ export function Keypad({ value, onChange, keyHeight = 64 }) {
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Key icon="close-outline" tone="ghost" height={keyHeight} onPress={clear} />
+        {decimal ? (
+          <Key label="." height={keyHeight} onPress={() => push('.')} />
+        ) : (
+          <Key icon="close-outline" tone="ghost" height={keyHeight} onPress={clear} />
+        )}
         <Key label="0" height={keyHeight} onPress={() => push('0')} />
-        <Key icon="backspace-outline" tone="ghost" height={keyHeight} onPress={back} />
+        <Key
+          icon="backspace-outline"
+          tone="ghost"
+          height={keyHeight}
+          onPress={back}
+          onLongPress={clear}
+        />
       </View>
     </View>
   );
