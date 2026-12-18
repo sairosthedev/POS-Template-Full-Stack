@@ -13,7 +13,6 @@ import {
   PAY_LABELS,
   addDays,
   buildReportTextLines,
-  fmtDay,
   payKey,
   periodRange,
   rangeDays,
@@ -80,10 +79,13 @@ function DayPicker({ label, value, onChange, max }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <StepButton icon="play-back-outline" onPress={() => step(month(-1))} />
         <StepButton icon="chevron-back" onPress={() => step(addDays(value, -1))} />
+        {/* No weekday here: with four buttons the row is too narrow on small terminals. */}
         <Text
           style={{ flex: 1, textAlign: 'center', color: theme.colors.text, fontFamily: theme.fonts.bold }}
-          numberOfLines={1}>
-          {fmtDay(value)}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}>
+          {new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
         </Text>
         <StepButton icon="chevron-forward" disabled={value >= max} onPress={() => step(addDays(value, 1))} />
         <StepButton icon="play-forward-outline" disabled={value >= max} onPress={() => step(month(1))} />
