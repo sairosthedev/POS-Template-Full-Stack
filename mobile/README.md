@@ -25,6 +25,35 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Standalone build for the POS terminal
+
+A development build loads its code from Metro on your PC, so it shows a white
+screen once the terminal is unplugged. For day-to-day use install a release
+build. It carries its own code and works without the PC or the internet.
+
+The server address is fixed at build time. Pass it in the environment so it
+wins over `.env` / `.env.local`:
+
+```bash
+cd android
+EXPO_PUBLIC_API_BASE_URL=http://192.168.100.54:5050 NODE_ENV=production \
+  ./gradlew app:assembleRelease -PreactNativeArchitectures=armeabi-v7a
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+`armeabi-v7a` matches the NEWPOS NEW9220. Leave the flag off to build every
+architecture (slower). The release build is signed with the debug key, so it
+installs over a development build and keeps the terminal's saved sales and
+sign-in. `plugins/withCleartextTraffic.js` allows `http://` server addresses.
+Remove it once the server is only reached over `https://`.
+
+**Offline behaviour.** Products are kept on the terminal. A sale that can't
+reach the server within 8 seconds is saved on the terminal, printed, and
+uploaded later with its real sale time. Uploads retry every minute and when
+the connection returns. The Sell screen shows when the terminal is offline,
+how many sales are waiting, and when the sign-in has expired. Signing in needs
+the server, so don't sign out while offline.
+
 ## Get a fresh project
 
 When you're ready, run:

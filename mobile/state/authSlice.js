@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { api, setAuthToken } from '../services/api';
+import { api, errorMessage, setAuthToken } from '../services/api';
 import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'belcit.token';
@@ -12,8 +12,7 @@ export const login = createAsyncThunk(
       const res = await api.post('/api/auth/login', { email, password });
       return res.data;
     } catch (e) {
-      const msg = e?.response?.data?.message || e?.message || 'Login failed';
-      return rejectWithValue(msg);
+      return rejectWithValue(errorMessage(e, 'Login failed'));
     }
   },
 );
@@ -25,8 +24,7 @@ export const pinLogin = createAsyncThunk(
       const res = await api.post('/api/auth/pin-login', { email, pin });
       return res.data;
     } catch (e) {
-      const msg = e?.response?.data?.message || e?.message || 'PIN login failed';
-      return rejectWithValue(msg);
+      return rejectWithValue(errorMessage(e, 'PIN login failed'));
     }
   },
 );
@@ -46,11 +44,15 @@ const authSlice = createSlice({
     status: 'idle',
     error: null,
     hydrated: false,
+    // The server refused the saved sign-in. Selling continues offline-style
+    // (sales queue on the terminal) until the cashier signs in again.
+    sessionExpired: false,
   },
   reducers: {
     logout(state) {
       state.token = null;
       state.user = null;
+      state.sessionExpired = false;
       state.hydrated = true;
       setAuthToken(null);
       SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
@@ -61,6 +63,9 @@ const authSlice = createSlice({
       setAuthToken(state.token);
       state.hydrated = true;
       if (state.token) SecureStore.setItemAsync(TOKEN_KEY, String(state.token)).catch(() => {});
+    },
+    markSessionExpired(state) {
+      if (state.token) state.sessionExpired = true;
     },
     setUser(state, action) {
       state.user = action.payload || null;
@@ -82,6 +87,7 @@ const authSlice = createSlice({
       })
       .addCase(login.fulfilled, (state, action) => {
         state.status = 'succeeded';
+        state.sessionExpired = false;
         const data = action.payload?.data || action.payload || {};
         const token = data?.token || data?.accessToken || action.payload?.token || action.payload?.accessToken || null;
         state.token = token;
@@ -104,6 +110,7 @@ const authSlice = createSlice({
       })
       .addCase(pinLogin.fulfilled, (state, action) => {
         state.status = 'succeeded';
+        state.sessionExpired = false;
         const data = action.payload?.data || action.payload || {};
         const token = data?.token || data?.accessToken || action.payload?.token || action.payload?.accessToken || null;
         state.token = token;
@@ -121,6 +128,6 @@ const authSlice = createSlice({
   },
 });
 
-export const { logout, setToken, setUser } = authSlice.actions;
+export const { logout, markSessionExpired, setToken, setUser } = authSlice.actions;
 export default authSlice.reducer;
 

@@ -14,6 +14,7 @@ export const theme = {
     accent: '#8DC63F',
     accentDark: '#6FA52C',
     danger: '#FF4D4F',
+    warning: '#F5B841',
   },
   fonts: {
     regular: 'Manrope_400Regular',

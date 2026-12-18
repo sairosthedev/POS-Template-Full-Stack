@@ -1,31 +1,40 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { api } from '../services/api';
+import { api, isOffline } from '../services/api';
 import { getProducts as getProductsFromDb, upsertProducts } from '../services/db';
+
+// The whole catalogue is kept on the terminal so it can sell offline.
+const LOCAL_LIMIT = 10000;
 
 export const refreshProducts = createAsyncThunk(
   'products/refresh',
   async (_, { rejectWithValue }) => {
     try {
       const res = await api.get('/api/products');
-      const products = Array.isArray(res.data) ? res.data : res.data?.data || [];
-      await upsertProducts(products);
-      const local = await getProductsFromDb({ limit: 200 });
-      return { remoteCount: products.length, products: local };
+      const list = Array.isArray(res.data) ? res.data : res.data?.data;
+      if (!Array.isArray(list)) throw new Error('Unexpected product list from the server');
+      await upsertProducts(list, { replace: true });
+      const local = await getProductsFromDb({ limit: LOCAL_LIMIT });
+      return { remoteCount: list.length, products: local };
     } catch (e) {
-      const msg = e?.response?.data?.message || e?.message || 'Failed to load products';
+      // Expired sign-in is shown by the session banner, not as a product error.
+      const warning = isOffline(e)
+        ? 'Offline: selling from products saved on this terminal.'
+        : e?.response?.status === 401
+          ? null
+          : e?.response?.data?.message || e?.message || 'Failed to load products';
       // fallback to local
       try {
-        const local = await getProductsFromDb({ limit: 200 });
-        return { remoteCount: 0, products: local, warning: msg };
+        const local = await getProductsFromDb({ limit: LOCAL_LIMIT });
+        return { remoteCount: 0, products: local, warning };
       } catch {
-        return rejectWithValue(msg);
+        return rejectWithValue(warning || 'Failed to load products');
       }
     }
   },
 );
 
 export const loadLocalProducts = createAsyncThunk('products/loadLocal', async () => {
-  const products = await getProductsFromDb({ limit: 200 });
+  const products = await getProductsFromDb({ limit: LOCAL_LIMIT });
   return { products };
 });
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { logout } from '../../state/authSlice';
+import { confirmLogout } from '../../ui/confirmLogout';
 import { refreshProducts } from '../../state/productsSlice';
 import { Screen } from '../../ui/Screen';
 import { Card } from '../../ui/Card';
@@ -16,6 +16,8 @@ export default function SettingsScreen({ navigation }) {
   const dispatch = useDispatch();
   const token = useSelector((s) => s.auth.token);
   const syncStatus = useSelector((s) => s.sync.status);
+  const pending = useSelector((s) => s.sync.pending);
+  const rejected = useSelector((s) => s.sync.rejected);
   const role = String(useSelector((s) => s.auth.user?.role || '')).toLowerCase();
   const canManageUsers = role === 'admin' || role === 'manager';
 
@@ -38,9 +40,23 @@ export default function SettingsScreen({ navigation }) {
 
         <Card style={{ marginBottom: 12 }}>
           <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 6 }}>
-            API
+            Server
           </Text>
           <Text style={{ color: theme.colors.text, fontFamily: theme.fonts.extrabold }}>{API_BASE_URL}</Text>
+        </Card>
+
+        <Card style={{ marginBottom: 12 }}>
+          <Text style={{ ...theme.text.body, color: theme.colors.muted, marginBottom: 6 }}>
+            Sales on this terminal
+          </Text>
+          <Text style={{ ...theme.text.h1, color: theme.colors.text }}>
+            {pending > 0 ? `${pending} waiting to upload` : 'All uploaded'}
+          </Text>
+          {rejected > 0 ? (
+            <Text style={{ ...theme.text.small, color: theme.colors.danger, marginTop: 6 }}>
+              {rejected} refused by the server (kept on this terminal)
+            </Text>
+          ) : null}
         </Card>
 
         <PrimaryButton
@@ -60,10 +76,7 @@ export default function SettingsScreen({ navigation }) {
         <PrimaryButton
           title="Logout"
           tone="danger"
-          onPress={() => {
-            dispatch(logout());
-            navigation.reset({ index: 0, routes: [{ name: 'Auth' }] });
-          }}
+          onPress={() => confirmLogout({ dispatch, navigation, pending })}
         />
       </Screen>
     </View>

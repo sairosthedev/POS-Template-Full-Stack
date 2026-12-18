@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, FlatList } from 'react-native';
+import { View, FlatList } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { loadLocalProducts, refreshProducts } from '../../state/productsSlice';
 import { addToCart } from '../../state/cartSlice';
-import { logout } from '../../state/authSlice';
-import { Screen } from '../../ui/Screen';
+import { confirmLogout } from '../../ui/confirmLogout';
+import { SyncStatus } from '../../ui/SyncStatus';
 import { PrimaryButton } from '../../ui/PrimaryButton';
 import { theme } from '../../ui/theme';
 import { HeaderBar } from '../../ui/HeaderBar';
@@ -20,6 +20,7 @@ export default function ProductsScreen({ navigation, route }) {
   const warning = useSelector((s) => s.products.warning);
   const cartCount = useSelector((s) => s.cart.items.length);
   const cartTotal = useSelector((s) => s.cart.total);
+  const pending = useSelector((s) => s.sync.pending);
 
   const [query, setQuery] = React.useState('');
 
@@ -90,7 +91,7 @@ export default function ProductsScreen({ navigation, route }) {
       </View>
 
       <View style={{ flex: 1, paddingHorizontal: theme.space.md, paddingTop: theme.space.sm }}>
-        {warning ? <Text style={{ color: theme.colors.danger, marginBottom: 10 }}>{String(warning)}</Text> : null}
+        <SyncStatus navigation={navigation} offlineMessage={warning ? String(warning) : null} />
 
         <FlatList
           data={filtered}
@@ -148,10 +149,7 @@ export default function ProductsScreen({ navigation, route }) {
           <PrimaryButton
             title="Logout"
             tone="danger"
-            onPress={() => {
-              dispatch(logout());
-              navigation.reset({ index: 0, routes: [{ name: 'Auth' }] });
-            }}
+            onPress={() => confirmLogout({ dispatch, navigation, pending })}
           />
         </View>
       </View>

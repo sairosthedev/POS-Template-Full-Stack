@@ -20,8 +20,10 @@ import { theme } from './ui/theme';
 import { Ionicons } from '@expo/vector-icons';
 import ScanScreen from './modules/scan/ScanScreen';
 import NetInfo from '@react-native-community/netinfo';
-import { syncNow } from './state/syncSlice';
-import { hydrateAuth } from './state/authSlice';
+import { refreshSyncCounts, syncNow } from './state/syncSlice';
+import { hydrateAuth, markSessionExpired } from './state/authSlice';
+import { refreshProducts } from './state/productsSlice';
+import { setUnauthorizedHandler } from './services/api';
 import ReceiptScreen from './modules/sales/ReceiptScreen';
 import { Splash } from './ui/Splash';
 import {
@@ -35,6 +37,16 @@ import {
 
 const Stack = createStackNavigator();
 const Tabs = createBottomTabNavigator();
+
+setUnauthorizedHandler(() => store.dispatch(markSessionExpired()));
+
+// Upload queued sales, and retry the product list if the last load was offline.
+function syncInBackground() {
+  const { auth, products } = store.getState();
+  if (!auth.token) return;
+  store.dispatch(syncNow());
+  if (products.warning) store.dispatch(refreshProducts());
+}
 
 function MainTabs() {
   const role = String(useSelector((s) => s.auth.user?.role || '')).toLowerCase();
@@ -123,22 +135,31 @@ export default function App() {
   });
 
   React.useEffect(() => {
-    initDb().catch(() => {
-      // keep app running; errors will show in console
-    });
+    initDb()
+      .then(() => store.dispatch(refreshSyncCounts()))
+      .catch(() => {
+        // keep app running; errors will show in console
+      });
   }, []);
 
   React.useEffect(() => {
-    store.dispatch(hydrateAuth());
+    // Upload anything left from last time as soon as the saved sign-in is loaded.
+    store.dispatch(hydrateAuth()).then(syncInBackground);
   }, []);
 
   React.useEffect(() => {
     const unsub = NetInfo.addEventListener((state) => {
       if (state.isConnected && state.isInternetReachable !== false) {
-        store.dispatch(syncNow());
+        syncInBackground();
       }
     });
-    return () => unsub();
+    // Also retry on a timer: the server can come back while the network
+    // itself never changed (e.g. the back-office PC was switched off).
+    const timer = setInterval(syncInBackground, 60 * 1000);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
   }, []);
 
   // Splash is text-free, so it can render before the fonts are ready.

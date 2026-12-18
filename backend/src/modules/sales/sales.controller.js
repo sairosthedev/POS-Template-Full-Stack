@@ -9,10 +9,26 @@ const generateReceiptNo = () =>
     .toString(36)
     .padStart(3, '0')}`.toUpperCase();
 
+// When the sale really happened. Terminals queue sales while offline and upload
+// them later, so the device sends soldAt; without it a sale made yesterday would
+// be reported as made at upload time. Accept it only within sane bounds (clock
+// skew allowance, at most 90 days old), otherwise fall back to server time.
+const MAX_FUTURE_MS = 5 * 60 * 1000;
+const MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+function saleTime(soldAt) {
+  if (!soldAt) return undefined;
+  const t = new Date(soldAt);
+  const now = Date.now();
+  if (Number.isNaN(t.getTime()) || t.getTime() > now + MAX_FUTURE_MS || t.getTime() < now - MAX_AGE_MS) {
+    return undefined;
+  }
+  return t;
+}
+
 exports.createSale = async (req, res) => {
   const cashierId = req.user?.id;
   if (!cashierId) return errorResponse(res, 'Not authorized', 401);
-  const { items, paymentMethod, amountReceived, change, clientSaleId } = req.body;
+  const { items, paymentMethod, amountReceived, change, clientSaleId, soldAt } = req.body;
   if (!items || items.length === 0) return errorResponse(res, 'No items in sale', 400);
 
   try {
@@ -85,6 +101,8 @@ exports.createSale = async (req, res) => {
         receiptNo: generateReceiptNo(),
         clientSaleId: clientSaleId || undefined,
         status: 'Completed',
+        // Mongoose keeps an explicit createdAt; undefined means "now".
+        createdAt: saleTime(soldAt),
       });
       const saved = await sale.save();
 

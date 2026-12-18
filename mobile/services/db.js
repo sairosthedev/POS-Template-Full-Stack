@@ -76,11 +76,16 @@ export async function initDb() {
   `);
 }
 
-export async function upsertProducts(products = []) {
-  if (!Array.isArray(products) || products.length === 0) return;
+// replace: true makes the local copy match the server list exactly, so products
+// deleted in the Back Office stop showing on the terminal (and can't be sold
+// offline, which the server would later reject).
+export async function upsertProducts(products = [], { replace = false } = {}) {
+  if (!Array.isArray(products)) return;
+  if (products.length === 0 && !replace) return;
   const db = await getDb();
 
   await db.withTransactionAsync(async () => {
+    if (replace) await db.runAsync(`DELETE FROM products`);
     for (const p of products) {
       if (!p?._id || !p?.name) continue;
       await db.runAsync(
@@ -120,6 +125,21 @@ export async function getProducts({ limit = 100 } = {}) {
   );
 }
 
+// Lower the saved stock after a sale so the Sell screen stays close to reality
+// while offline. The next product refresh replaces it with the server's count.
+export async function deductLocalStock(items = []) {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const i of items) {
+      if (!i?.productId) continue;
+      await db.runAsync(
+        `UPDATE products SET stock = MAX(0, COALESCE(stock, 0) - ?) WHERE _id = ?`,
+        [Number(i.quantity || 0), String(i.productId)],
+      );
+    }
+  });
+}
+
 export async function getProductByBarcode(barcode) {
   if (!barcode) return null;
   const db = await getDb();
@@ -147,6 +167,15 @@ export async function getSyncQueue({ limit = 20 } = {}) {
     `SELECT * FROM sync_queue ORDER BY createdAt ASC LIMIT ?`,
     [Number(limit)],
   );
+}
+
+// Sales saved on the terminal but not yet on the server, and sales the server
+// refused (kept in sync_failed).
+export async function getSyncCounts() {
+  const db = await getDb();
+  const [q] = await db.getAllAsync(`SELECT COUNT(*) AS n FROM sync_queue`);
+  const [f] = await db.getAllAsync(`SELECT COUNT(*) AS n FROM sync_failed`);
+  return { pending: Number(q?.n ?? 0), rejected: Number(f?.n ?? 0) };
 }
 
 export async function deleteSyncQueueItem(id) {

@@ -5,8 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { clearCart, removeFromCart, setPaymentMethod, setQuantity } from '../../state/cartSlice';
-import { enqueueSync } from '../../services/db';
-import { syncNow } from '../../state/syncSlice';
+import { deductLocalStock, enqueueSync } from '../../services/db';
+import { refreshSyncCounts, syncNow } from '../../state/syncSlice';
+import { loadLocalProducts } from '../../state/productsSlice';
 import { Card } from '../../ui/Card';
 import { PrimaryButton } from '../../ui/PrimaryButton';
 import { theme } from '../../ui/theme';
@@ -55,6 +56,8 @@ export default function CartScreen({ navigation }) {
       // Lets the backend deduplicate if this sale is posted again by the
       // offline sync queue after a network failure.
       clientSaleId: saleId,
+      // When the sale happened, so a sale uploaded later keeps its real date.
+      soldAt: createdAt,
       items: items.map((i) => ({
         productId: i.productId,
         quantity: i.quantity,
@@ -66,21 +69,37 @@ export default function CartScreen({ navigation }) {
     };
 
     let serverSale = null;
+    let queued = false;
     try {
-      const res = await api.post('/api/sales', payload);
+      // Short timeout: with no connection the cashier shouldn't wait. A sale
+      // that did reach the server is deduplicated by clientSaleId on resend.
+      const res = await api.post('/api/sales', payload, { timeout: 8000 });
       serverSale = res?.data?.data || res?.data;
     } catch (err) {
       const status = err?.response?.status;
       const msg = err?.response?.data?.message || err?.message || 'Sale failed';
-      if (status >= 400 && status < 500) {
+      // 401 = sign-in expired: keep the sale on the terminal like an offline one.
+      if (status >= 400 && status < 500 && status !== 401) {
         alert(msg);
         setSubmitting(false);
         return;
       }
-      await enqueueSync('sale:create', payload);
+      try {
+        await enqueueSync('sale:create', payload);
+        queued = true;
+      } catch (e) {
+        alert(`Could not save the sale on this terminal: ${e?.message || e}`);
+        setSubmitting(false);
+        return;
+      }
     } finally {
       setSubmitting(false);
     }
+
+    deductLocalStock(payload.items)
+      .then(() => dispatch(loadLocalProducts()))
+      .catch(() => {});
+    if (queued) dispatch(refreshSyncCounts());
 
     const receiptId = serverSale?.receiptNo || serverSale?._id || saleId;
     // Store name/address/etc come from Back Office settings (cached for offline).
