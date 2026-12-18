@@ -31,12 +31,12 @@ A development build loads its code from Metro on your PC, so it shows a white
 screen once the terminal is unplugged. For day-to-day use install a release
 build. It carries its own code and works without the PC or the internet.
 
-The server address is fixed at build time. Pass it in the environment so it
-wins over `.env` / `.env.local`:
+The server address is fixed at build time. Production is the API on Vercel.
+Pass it in the environment so it wins over any `.env` / `.env.local`:
 
 ```bash
 cd android
-EXPO_PUBLIC_API_BASE_URL=http://192.168.100.54:5050 NODE_ENV=production \
+EXPO_PUBLIC_API_BASE_URL=https://belcit-pos-api.vercel.app NODE_ENV=production \
   ./gradlew app:assembleRelease -PreactNativeArchitectures=armeabi-v7a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
@@ -44,8 +44,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 `armeabi-v7a` matches the NEWPOS NEW9220. Leave the flag off to build every
 architecture (slower). The release build is signed with the debug key, so it
 installs over a development build and keeps the terminal's saved sales and
-sign-in. `plugins/withCleartextTraffic.js` allows `http://` server addresses.
-Remove it once the server is only reached over `https://`.
+sign-in. Release builds only allow `https://` server addresses, which is
+Android's default.
 
 **Offline behaviour.** Products are kept on the terminal. A sale that can't
 reach the server within 8 seconds is saved on the terminal, printed, and
